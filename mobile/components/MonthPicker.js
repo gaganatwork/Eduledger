@@ -9,7 +9,7 @@ const MONTHS = [
 ];
 
 const MIN_MONTH = '2026-07';
-const MAX_MONTH = '2027-07';
+const MAX_MONTH = '2030-12';
 
 export default function MonthPicker({ value, onChange }) {
   const { C } = useTheme();

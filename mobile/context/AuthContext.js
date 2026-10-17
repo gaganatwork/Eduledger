@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 
@@ -54,7 +54,7 @@ export const AuthProvider = ({ children }) => {
     return unsubscribe;
   }, []);
 
-  const signUp = async (email, password) => {
+  const signUp = useCallback(async (email, password) => {
     try {
       const cred = await auth().createUserWithEmailAndPassword(email, password);
       await cred.user.sendEmailVerification();
@@ -62,16 +62,15 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       throw new Error(formatAuthError(err));
     }
-  };
+  }, []);
 
-  const signIn = async (email, password) => {
+  const signIn = useCallback(async (email, password) => {
     try {
       const cred = await auth().signInWithEmailAndPassword(email, password);
       if (!cred.user.emailVerified) {
         await auth().signOut();
         throw new Error('Please verify your email before signing in. Check your inbox.');
       }
-      // Load profile eagerly so it's ready before navigation happens
       const userProfile = await loadProfile(cred.user.uid);
       setProfile(userProfile);
       setProfileReady(true);
@@ -81,15 +80,15 @@ export const AuthProvider = ({ children }) => {
       if (err.message?.includes('verify your email')) throw err;
       throw new Error(formatAuthError(err));
     }
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     await auth().signOut();
     setProfile(null);
     setProfileReady(false);
-  };
+  }, []);
 
-  const saveProfile = async (data) => {
+  const saveProfile = useCallback(async (data) => {
     const currentUser = auth().currentUser;
     if (!currentUser) throw new Error('Not authenticated');
     const profileData = {
@@ -101,49 +100,54 @@ export const AuthProvider = ({ children }) => {
     await firestore().collection('users').doc(currentUser.uid).set(profileData);
     setProfile(profileData);
     setProfileReady(true);
-  };
+  }, []);
 
-  const forgotPassword = async (email) => {
+  const forgotPassword = useCallback(async (email) => {
     try {
       await auth().sendPasswordResetEmail(email);
     } catch (err) {
       throw new Error(formatAuthError(err));
     }
-  };
+  }, []);
 
-  const reloadUser = async () => {
+  const reloadUser = useCallback(async () => {
     const currentUser = auth().currentUser;
     if (!currentUser) return null;
     await currentUser.reload();
     const refreshed = auth().currentUser;
     setUser(refreshed);
     return refreshed;
-  };
+  }, []);
 
   const currentUser = auth().currentUser;
   const emailVerified = currentUser?.emailVerified ?? user?.emailVerified ?? false;
 
-  // Only derive these after profile check is complete — prevents flash
   const isLoggedIn  = profileReady && !!currentUser && emailVerified && !!profile;
   const isVerified  = !!currentUser && emailVerified;
   const hasProfile  = profileReady && !!profile;
 
+  const value = useMemo(() => ({
+    user: currentUser ?? user,
+    profile,
+    loading,
+    profileReady,
+    isLoggedIn,
+    isVerified,
+    hasProfile,
+    signUp,
+    signIn,
+    logout,
+    saveProfile,
+    forgotPassword,
+    reloadUser,
+  }), [
+    currentUser, user, profile, loading, profileReady,
+    isLoggedIn, isVerified, hasProfile,
+    signUp, signIn, logout, saveProfile, forgotPassword, reloadUser,
+  ]);
+
   return (
-    <AuthContext.Provider value={{
-      user: currentUser ?? user,
-      profile,
-      loading,
-      profileReady,
-      isLoggedIn,
-      isVerified,
-      hasProfile,
-      signUp,
-      signIn,
-      logout,
-      saveProfile,
-      forgotPassword,
-      reloadUser,
-    }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

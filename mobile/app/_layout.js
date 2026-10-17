@@ -6,8 +6,9 @@ import NetInfo from '@react-native-community/netinfo';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { MonthProvider } from '../context/MonthContext';
 import { ThemeProvider } from '../context/ThemeContext';
+import { SyncProvider, useSync } from '../context/SyncContext';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { initDB, initAttendanceTable, getDB } from '../database/db';
+import { initDB, initAttendanceTable, initReceiptsTable, getDB, resetDB } from '../database/db';
 import {
   restoreFromCloud,
   cloudHasData,
@@ -19,6 +20,7 @@ import LoadingScreen from '../components/LoadingScreen';
 // ─── Inner loader: handles DB init + cloud restore + sync flush ───────────────
 function DBLoader({ children }) {
   const { isLoggedIn, user } = useAuth();
+  const { recordSync, refreshPending } = useSync();
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState('Starting...');
 
@@ -34,6 +36,7 @@ function DBLoader({ children }) {
         setStatus('Initializing database...');
         await initDB();
         await initAttendanceTable();
+        await initReceiptsTable();
 
         if (isLoggedIn && user) {
           const currentUid = user.uid;
@@ -60,7 +63,8 @@ function DBLoader({ children }) {
             }
           }
 
-          await flushSyncQueue();
+          await flushSyncQueue(recordSync);
+          refreshPending();
         }
 
         setReady(true);
@@ -79,23 +83,25 @@ function DBLoader({ children }) {
       const isOnline = state.isConnected && state.isInternetReachable;
       if (isOnline && wasOffline.current) {
         console.log('🌐 Back online — flushing sync queue...');
-        flushSyncQueue();
+        flushSyncQueue(recordSync).then(refreshPending);
       }
       wasOffline.current = !isOnline;
     });
     return () => unsubscribe();
-  }, []);
+  }, [recordSync, refreshPending]);
 
   // Flush sync queue when app comes to foreground
+  // Also reset DB handle — Android can GC the native SQLite object while in background
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (appState.current.match(/inactive|background/) && nextState === 'active') {
-        flushSyncQueue();
+        resetDB(); // force re-open on next query to avoid stale NullPointerException
+        flushSyncQueue(recordSync).then(refreshPending);
       }
       appState.current = nextState;
     });
     return () => subscription.remove();
-  }, []);
+  }, [recordSync, refreshPending]);
 
   if (!ready) return <LoadingScreen message={status} />;
   return children;
@@ -108,10 +114,12 @@ export default function RootLayout() {
       <ThemeProvider>
         <AuthProvider>
           <MonthProvider>
-            <DBLoader>
-              <StatusBar style="light" />
-              <Stack screenOptions={{ headerShown: false }} />
-            </DBLoader>
+            <SyncProvider>
+              <DBLoader>
+                <StatusBar style="light" />
+                <Stack screenOptions={{ headerShown: false }} />
+              </DBLoader>
+            </SyncProvider>
           </MonthProvider>
         </AuthProvider>
       </ThemeProvider>

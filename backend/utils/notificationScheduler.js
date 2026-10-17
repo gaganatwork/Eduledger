@@ -39,12 +39,13 @@ const scheduleNotificationJob = () => {
             ? `Only half fee paid for ${record.studentId.name} - ${month}`
             : `${record.studentId.name} was absent for ${month}`;
 
-        const exists = await Notification.findOne({
+        // Upsert: create if absent, update type/message if status has changed
+        const existing = await Notification.findOne({
           studentId: record.studentId._id,
           month,
         });
 
-        if (!exists) {
+        if (!existing) {
           await Notification.create({
             studentId: record.studentId._id,
             feeRecordId: record._id,
@@ -53,6 +54,13 @@ const scheduleNotificationJob = () => {
             message,
           });
           created++;
+        } else if (existing.type !== notifType || existing.message !== message) {
+          await Notification.findByIdAndUpdate(existing._id, {
+            type: notifType,
+            message,
+            feeRecordId: record._id,
+            isRead: false,
+          });
         }
 
         await FeeRecord.findByIdAndUpdate(record._id, { notificationSent: true });

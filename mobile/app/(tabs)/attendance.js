@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet,
   Alert, ActivityIndicator, Animated,
@@ -126,7 +126,7 @@ export default function AttendanceScreen() {
 
   useEffect(() => { loadDate(date); }, [date]);
 
-  const handleToggle = (studentId) => {
+  const handleToggle = useCallback((studentId) => {
     setRows((prev) =>
       prev.map((r) =>
         r.student_id === studentId
@@ -135,7 +135,7 @@ export default function AttendanceScreen() {
       )
     );
     setSaved(false);
-  };
+  }, []);
 
   const handleHolidayToggle = () => {
     const next = !isHoliday;
@@ -166,8 +166,10 @@ export default function AttendanceScreen() {
   const canGoForward = date < ATTENDANCE_MAX_DATE;
   const isToday      = date === today;
 
-  const presentCount = rows.filter((r) => r.status === 'present').length;
-  const absentCount  = rows.filter((r) => r.status === 'absent').length;
+  const { presentCount, absentCount } = useMemo(() => ({
+    presentCount: rows.filter((r) => r.status === 'present').length,
+    absentCount:  rows.filter((r) => r.status === 'absent').length,
+  }), [rows]);
 
   if (loading) return <LoadingScreen message="Loading attendance..." />;
 

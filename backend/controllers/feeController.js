@@ -77,6 +77,8 @@ const updateFeeStatus = async (req, res) => {
 
     feeRecord.status = status;
     if (notes !== undefined) feeRecord.notes = notes;
+    // Reset notificationSent so the scheduler can re-notify if status reverts to pending
+    feeRecord.notificationSent = false;
     await feeRecord.save();
 
     // Sync notifications

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, Switch, TouchableOpacity,
   ScrollView, Linking, Alert, TextInput, ActivityIndicator, Modal,
@@ -8,7 +8,9 @@ import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useSync } from '../../context/SyncContext';
 import { clearLocalData } from '../../services/firebase';
+import { timeAgo } from '../../utils/timeAgo';
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 function SectionHeader({ title, C }) {
@@ -169,6 +171,15 @@ function ChangePasswordModal({ visible, onClose, C }) {
 export default function SettingsScreen() {
   const { C, isDark, toggleTheme } = useTheme();
   const { profile, logout, saveProfile } = useAuth();
+  const { lastSyncedAt, pendingCount } = useSync();
+
+  // Live-refresh the relative timestamp label every 30 s
+  const [syncLabel, setSyncLabel] = useState(() => timeAgo(lastSyncedAt));
+  useEffect(() => {
+    setSyncLabel(timeAgo(lastSyncedAt));
+    const id = setInterval(() => setSyncLabel(timeAgo(lastSyncedAt)), 30_000);
+    return () => clearInterval(id);
+  }, [lastSyncedAt]);
 
   // Edit profile state
   const [editMode, setEditMode]       = useState(false);
@@ -386,6 +397,19 @@ export default function SettingsScreen() {
         {/* ── Account ── */}
         <SectionHeader title="ACCOUNT" C={C} />
         <View style={[styles.section, { backgroundColor: C.surface, shadowColor: C.shadow }]}>
+          {/* Cloud Backup indicator */}
+          <SettingRow
+            C={C}
+            icon={pendingCount > 0 ? 'cloud-upload-outline' : 'cloud-done-outline'}
+            iconBg={pendingCount > 0 ? C.warningLight : C.successLight}
+            iconColor={pendingCount > 0 ? C.warning : C.success}
+            label="Cloud Backup"
+            sublabel={
+              pendingCount > 0
+                ? `${pendingCount} change${pendingCount !== 1 ? 's' : ''} pending · Last synced: ${syncLabel}`
+                : `Last synced: ${syncLabel}`
+            }
+          />
           <SettingRow
             C={C}
             icon="lock-closed-outline"

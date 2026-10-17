@@ -89,7 +89,7 @@ export default function StudentsScreen() {
     return () => clearTimeout(t);
   }, [fetchStudents]);
 
-  const handleDelete = (student) => {
+  const handleDelete = useCallback((student) => {
     Alert.alert('Delete Student', `Delete ${student.name}? This cannot be undone.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive',
@@ -99,7 +99,7 @@ export default function StudentsScreen() {
         },
       },
     ]);
-  };
+  }, []);
 
   if (loading) return <LoadingScreen message="Loading students..." />;
 

@@ -186,15 +186,29 @@ export default function StudentDetailScreen() {
             <Ionicons name="calendar-outline" size={15} color={C.primary} />
             <Text style={[styles.sectionTitle, { color: C.text }]}>Monthly Attendance</Text>
           </View>
-          {attendanceSummary.every((m) => m.working === 0) ? (
+          {attendanceSummary.every((m) => m.applicable === 0) ? (
             <Text style={[styles.emptyText, { color: C.textMuted }]}>No attendance records yet.</Text>
           ) : (
             attendanceSummary.map((m, i) => {
               const [yr, mo] = m.month.split('-');
               const label = `${MONTHS[Number(mo) - 1]} ${yr}`;
               const pct = m.percentage;
+              // hasData = at least one explicit record (present or absent) saved
               const hasData = m.working > 0;
+              // hasApplicable = student existed and month has elapsed days
+              const hasApplicable = m.applicable > 0;
               const barColor = !hasData ? C.border : pct >= 80 ? C.success : pct >= 60 ? C.warning : C.danger;
+
+              // Build the detail line parts
+              const detailParts = [];
+              if (hasData || hasApplicable) {
+                detailParts.push(`${m.present}P`);
+                detailParts.push(`${m.absent}A`);
+                if (m.unmarked > 0) detailParts.push(`${m.unmarked}U`);
+                if (m.holiday  > 0) detailParts.push(`${m.holiday}H`);
+                detailParts.push(`${m.applicable} days`);
+              }
+
               return (
                 <View key={m.month} style={[styles.attendanceRow, { borderBottomColor: C.border },
                   i === attendanceSummary.length - 1 && { borderBottomWidth: 0 }]}>
@@ -203,9 +217,9 @@ export default function StudentDetailScreen() {
                     <View style={[styles.attBarBg, { backgroundColor: C.border }]}>
                       <View style={[styles.attBarFill, { width: hasData ? `${pct}%` : '0%', backgroundColor: barColor }]} />
                     </View>
-                    {hasData && (
+                    {hasApplicable && (
                       <Text style={[styles.attDetail, { color: C.textMuted }]}>
-                        {m.present}P · {m.absent}A{m.holiday > 0 ? ` · ${m.holiday}H` : ''} · {m.working} working days
+                        {detailParts.join(' · ')}
                       </Text>
                     )}
                   </View>

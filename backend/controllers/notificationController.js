@@ -79,8 +79,9 @@ const generateNotifications = async (req, res) => {
           ? `Only half fee paid for ${record.studentId.name} - ${month}`
           : `${record.studentId.name} was absent for ${month}`;
 
-      const exists = await Notification.findOne({ studentId: record.studentId._id, month });
-      if (!exists) {
+      // Upsert: update if type/message changed, create if missing
+      const existing = await Notification.findOne({ studentId: record.studentId._id, month });
+      if (!existing) {
         await Notification.create({
           studentId: record.studentId._id,
           feeRecordId: record._id,
@@ -89,6 +90,13 @@ const generateNotifications = async (req, res) => {
           message,
         });
         created++;
+      } else if (existing.type !== notifType || existing.message !== message) {
+        await Notification.findByIdAndUpdate(existing._id, {
+          type: notifType,
+          message,
+          feeRecordId: record._id,
+          isRead: false,
+        });
       }
     }
 

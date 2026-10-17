@@ -1,7 +1,15 @@
 import firestore from '@react-native-firebase/firestore';
 import auth from '@react-native-firebase/auth';
-import { getDB } from '../database/db';
+import { getDB, resetDB } from '../database/db';
 import { enqueueSync, dequeueSync, getPendingQueue } from '../database/syncQueue';
+
+// ─── Sync timestamp callback ──────────────────────────────────────────────────
+// Set by SyncContext via setSyncCallback(). Called whenever any individual
+// sync operation succeeds so the "Last synced" timestamp stays current even
+// when there is no flush (the queue is empty but direct writes succeed).
+let _onSynced = null;
+export const setSyncCallback = (fn) => { _onSynced = fn; };
+const stampSync = () => { if (_onSynced) _onSynced(); };
 
 // ─── Current user ID ──────────────────────────────────────────────────────────
 const uid = () => auth().currentUser?.uid;
@@ -13,6 +21,8 @@ const feeRecordsCol = () =>
   firestore().collection('users').doc(uid()).collection('fee_records');
 const notificationsCol = () =>
   firestore().collection('users').doc(uid()).collection('notifications');
+const attendanceCol = () =>
+  firestore().collection('users').doc(uid()).collection('attendance');
 
 // ─── Restore FROM Firestore → SQLite (on fresh install / new login) ───────────
 export const restoreFromCloud = async () => {
@@ -113,6 +123,7 @@ export const syncStudent = async (student) => {
   };
   try {
     await studentsCol().doc(String(student.id)).set(payload);
+    stampSync();
   } catch (err) {
     console.log('syncStudent failed — queued:', err.message);
     await enqueueSync('set', 'students', student.id, payload);
@@ -150,6 +161,7 @@ export const syncFeeRecord = async (feeRecord) => {
   };
   try {
     await feeRecordsCol().doc(String(feeRecord.id)).set(payload);
+    stampSync();
   } catch (err) {
     console.log('syncFeeRecord failed — queued:', err.message);
     await enqueueSync('set', 'fee_records', feeRecord.id, payload);
@@ -171,6 +183,7 @@ export const syncNotification = async (notif) => {
   };
   try {
     await notificationsCol().doc(String(notif.id)).set(payload);
+    stampSync();
   } catch (err) {
     console.log('syncNotification failed — queued:', err.message);
     await enqueueSync('set', 'notifications', notif.id, payload);
@@ -199,14 +212,24 @@ export const updateNotificationReadInCloud = async (id, isRead) => {
 };
 
 // ─── Flush offline sync queue ─────────────────────────────────────────────────
-export const flushSyncQueue = async () => {
+/**
+ * Flush the offline sync queue to Firestore.
+ * @param {function} [onSynced] - optional callback invoked after a successful
+ *   flush (even a partial one). Used by SyncContext to stamp the timestamp.
+ */
+export const flushSyncQueue = async (onSynced) => {
   try {
     if (!uid()) return;
     const queue = await getPendingQueue();
-    if (queue.length === 0) return;
+    if (queue.length === 0) {
+      // Nothing queued — still counts as "in sync", stamp if callback given
+      if (onSynced) onSynced();
+      return;
+    }
 
     console.log(`🔄 Flushing ${queue.length} queued sync operations...`);
 
+    let anySucceeded = false;
     for (const item of queue) {
       try {
         const payload = JSON.parse(item.payload);
@@ -245,19 +268,23 @@ export const flushSyncQueue = async () => {
         }
 
         await dequeueSync(item.id);
+        anySucceeded = true;
         console.log(`✅ Flushed: ${item.operation} ${item.entity_type} #${item.entity_id}`);
       } catch (err) {
         console.log(`⚠️ Flush failed for ${item.entity_type} #${item.entity_id}:`, err.message);
       }
     }
+
+    // Stamp the sync time if at least one item flushed successfully
+    if (anySucceeded && onSynced) onSynced();
   } catch (err) {
     console.log('flushSyncQueue error:', err.message);
   }
 };
 
 // ─── Attendance collection reference ─────────────────────────────────────────
-const attendanceCol = () =>
-  firestore().collection('users').doc(uid()).collection('attendance');
+// (defined at module top — used in restoreFromCloud, flushSyncQueue,
+// syncAttendanceRecord, deleteAttendanceFromCloud)
 
 // ─── Sync attendance record TO Firestore ─────────────────────────────────────
 export const syncAttendanceRecord = async (record) => {
@@ -272,6 +299,7 @@ export const syncAttendanceRecord = async (record) => {
   };
   try {
     await attendanceCol().doc(String(record.id)).set(payload);
+    stampSync();
   } catch (err) {
     console.log('syncAttendanceRecord failed — queued:', err.message);
     await enqueueSync('set', 'attendance', record.id, payload);
@@ -298,6 +326,8 @@ export const clearLocalData = async () => {
     await database.runAsync(`DELETE FROM notifications`);
     await database.runAsync(`DELETE FROM attendance`);
     await database.runAsync(`DELETE FROM sync_queue`);
+    await database.runAsync(`DELETE FROM receipts`);
+    resetDB(); // also clears the _generatedMonths cache
     console.log('✅ Local data cleared on logout');
   } catch (err) {
     console.log('clearLocalData error:', err.message);

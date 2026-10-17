@@ -10,7 +10,7 @@ const STATUS_CONFIG = {
   absent:  { label: 'Absent',  bg: '#F1F5F9', text: '#94A3B8', icon: 'person-remove'    },
 };
 
-export default function StatusBadge({ status, size = 'md' }) {
+export default React.memo(function StatusBadge({ status, size = 'md' }) {
   const config = STATUS_CONFIG[status] || STATUS_CONFIG.missing;
   const sm = size === 'sm';
   return (
@@ -21,7 +21,7 @@ export default function StatusBadge({ status, size = 'md' }) {
       </Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, alignSelf: 'flex-start' },

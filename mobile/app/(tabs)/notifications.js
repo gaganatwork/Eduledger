@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
   Alert, RefreshControl, SectionList,
@@ -18,14 +18,30 @@ const NOTIF_CONFIG = {
   absent:      { icon: 'person-remove', color: '#94A3B8', bg: '#F1F5F9', label: 'Absent'      },
 };
 
+// Cache date string per created_at value to avoid repeated Date allocations
+const dateCache = new Map();
+const getDateStr = (created_at) => {
+  if (!dateCache.has(created_at)) {
+    dateCache.set(created_at, new Date(created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
+  }
+  return dateCache.get(created_at);
+};
+
+// Memoized today check
+let _todayKey = '';
+const getTodayKey = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+};
 function isToday(dateStr) {
-  const d = new Date(dateStr), now = new Date();
-  return d.getDate()===now.getDate() && d.getMonth()===now.getMonth() && d.getFullYear()===now.getFullYear();
+  if (!_todayKey) _todayKey = getTodayKey();
+  const d = new Date(dateStr);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` === _todayKey;
 }
 
-function NotifCard({ notif, onRead, onDelete, C }) {
+const NotifCard = React.memo(function NotifCard({ notif, onRead, onDelete, C }) {
   const config = NOTIF_CONFIG[notif.type] || NOTIF_CONFIG.missing_fee;
-  const date = new Date(notif.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const date = getDateStr(notif.created_at);
   return (
     <View style={[styles.card, { backgroundColor: C.surface, shadowColor: C.shadow },
       !notif.is_read && [styles.cardUnread, { borderLeftColor: C.primary }]]}>
@@ -56,9 +72,9 @@ function NotifCard({ notif, onRead, onDelete, C }) {
       </View>
     </View>
   );
-}
+});
 
-function SectionDivider({ title, count, C }) {
+const SectionDivider = React.memo(function SectionDivider({ title, count, C }) {
   return (
     <View style={styles.divider}>
       <View style={[styles.dividerLine, { backgroundColor: C.border }]} />
@@ -71,7 +87,7 @@ function SectionDivider({ title, count, C }) {
       <View style={[styles.dividerLine, { backgroundColor: C.border }]} />
     </View>
   );
-}
+});
 
 export default function NotificationsScreen() {
   const { C } = useTheme();
@@ -87,16 +103,35 @@ export default function NotificationsScreen() {
 
   useEffect(() => { fetchNotifs(); }, [fetchNotifs]);
 
-  const unreadCount = notifications.filter(n => !n.is_read).length;
-  const handleRead = async (id) => { await markNotificationRead(id); setNotifications(p => p.map(n => n.id===id ? {...n,is_read:1} : n)); };
-  const handleDelete = async (id) => { await deleteNotification(id); setNotifications(p => p.filter(n => n.id!==id)); };
-  const handleMarkAll = async () => { await markAllNotificationsRead(); setNotifications(p => p.map(n => ({...n,is_read:1}))); };
+  const handleRead = useCallback(async (id) => {
+    await markNotificationRead(id);
+    setNotifications(p => p.map(n => n.id === id ? { ...n, is_read: 1 } : n));
+  }, []);
 
-  const todayNotifs   = notifications.filter(n => isToday(n.created_at));
-  const earlierNotifs = notifications.filter(n => !isToday(n.created_at));
-  const sections = [];
-  if (todayNotifs.length)   sections.push({ key: 'today',   label: 'Today',   data: todayNotifs });
-  if (earlierNotifs.length) sections.push({ key: 'earlier', label: 'Earlier', data: earlierNotifs });
+  const handleDelete = useCallback(async (id) => {
+    await deleteNotification(id);
+    setNotifications(p => p.filter(n => n.id !== id));
+  }, []);
+
+  const handleMarkAll = useCallback(async () => {
+    await markAllNotificationsRead();
+    setNotifications(p => p.map(n => ({ ...n, is_read: 1 })));
+  }, []);
+
+  // All derived data in one useMemo — single pass over the array
+  const { unreadCount, sections } = useMemo(() => {
+    let unread = 0;
+    const today = [];
+    const earlier = [];
+    for (const n of notifications) {
+      if (!n.is_read) unread++;
+      if (isToday(n.created_at)) today.push(n); else earlier.push(n);
+    }
+    const secs = [];
+    if (today.length)   secs.push({ key: 'today',   label: 'Today',   data: today });
+    if (earlier.length) secs.push({ key: 'earlier', label: 'Earlier', data: earlier });
+    return { unreadCount: unread, sections: secs };
+  }, [notifications]);
 
   if (loading) return <LoadingScreen message="Loading alerts..." />;
 
@@ -137,11 +172,18 @@ export default function NotificationsScreen() {
               </View>
             )}
             renderSectionHeader={({ section }) => (
-              <SectionDivider title={section.label}
-                count={section.data.filter(n => !n.is_read).length} C={C} />
+              <SectionDivider
+                title={section.label}
+                count={section.data.reduce((n, item) => n + (item.is_read ? 0 : 1), 0)}
+                C={C}
+              />
             )}
             contentContainerStyle={{ paddingBottom: 24 }}
             showsVerticalScrollIndicator={false}
+            removeClippedSubviews={true}
+            maxToRenderPerBatch={10}
+            windowSize={8}
+            initialNumToRender={10}
             refreshControl={<RefreshControl refreshing={refreshing}
               onRefresh={() => { setRefreshing(true); fetchNotifs(); }} tintColor={C.primary} />}
           />

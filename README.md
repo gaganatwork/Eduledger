@@ -1,70 +1,66 @@
-# EduLedger — Tuition Fee Management App
+# 📚 EduLedger — Fee Management App
 
-> A mobile app for tuition centers and private teachers to manage student records, track monthly fees, take daily attendance, and get instant alerts for pending payments.
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-1.0.0-orange.svg)
+![Platform](https://img.shields.io/badge/platform-Android-lightgrey.svg)
 
-**Developed by Gaganjot Singh** — exegaganjot@gmail.com
-
----
-
-## Features
-
-- **Authentication** — Email/password signup, email verification, forgot password, profile setup
-- **Student Management** — Add, edit, delete students with search by name or phone
-- **Fee Tracking** — Monthly auto-generated records, mark Full / Half / Missing / Absent per student
-- **Daily Attendance** — Tap to mark absent, holiday toggle, saves and syncs automatically
-- **Dashboard** — Collection stats, today's attendance card, 6-month trend chart
-- **Notifications** — Auto alerts for missing/partial fees, grouped Today / Earlier sections
-- **Dark Mode** — Full dark theme toggle, persists across app restarts
-- **Settings** — Edit profile, change password, delete account
-- **Offline First** — Works without internet, syncs to Firebase Firestore when online
-- **Cloud Backup** — Per-user Firestore sync, auto-restores on reinstall
+A mobile + backend solution for tuition centers and private teachers to manage student records, track monthly fees, take daily attendance, and get instant alerts for pending payments.
 
 ---
 
-## Tech Stack
+## ✨ Features
 
-| Layer | Technology |
-|-------|-----------|
-| Mobile Framework | React Native (Expo SDK 57) |
-| Navigation | Expo Router (file-based) |
-| Local Database | expo-sqlite |
-| Cloud Backup | Firebase Firestore |
-| Authentication | Firebase Auth |
-| Network Detection | @react-native-community/netinfo |
-| Build | Local Gradle (assembleRelease) |
+- 🔑 **Authentication** — Email/password signup, verification, forgot password, profile setup
+- 👨‍🎓 **Student Management** — Add, edit, delete students with search by name or phone
+- 💰 **Fee Tracking** — Auto-generated monthly records, mark Full / Half / Missing / Absent
+- 🧾 **Instant Receipts** — Marking paid instantly generates a receipt and opens share sheet (WhatsApp, Gmail, etc.)
+- 📅 **Daily Attendance** — Tap to mark absent, holiday toggle, auto-sync
+- 📊 **Dashboard** — Collection stats, today's attendance card, 6‑month trend chart
+- 🔔 **Notifications** — Alerts for missing/partial fees, grouped Today / Earlier
+- 🌙 **Dark Mode** — Full theme toggle, persists across restarts
+- 📶 **Offline First** — Works without internet, syncs to Firebase Firestore when online
+- ☁️ **Cloud Backup** — Per-user Firestore sync, auto-restores on reinstall
 
 ---
 
-## Project Structure
+## 🛠 Tech Stack
+
+| ⚙️ Layer | 🚀 Technology |
+|----------|--------------|
+| 📱 Mobile Framework | React Native (Expo SDK 57) |
+| 🧭 Navigation | Expo Router |
+| 💾 Local Database | SQLite (WAL mode) |
+| ☁️ Cloud Backup | Firebase Firestore |
+| 🔐 Authentication | Firebase Auth |
+| 🖥 Backend | Node.js + Express + MongoDB |
+| 🛠 Build | Gradle (assembleRelease) |
+
+---
+
+## 📂 Project Structure
 
 ```
 EduLedger/
-├── backend/                        → Node.js + Express + MongoDB API
-│   ├── controllers/                → auth, student, fee, dashboard, notification
-│   ├── models/                     → User, Student, FeeRecord, Notification
-│   ├── routes/                     → /api/auth, /api/students, /api/fees, etc.
-│   ├── middleware/auth.js          → JWT protect middleware
-│   ├── utils/notificationScheduler.js
-│   ├── seed.js
-│   └── server.js
-└── mobile/                         → React Native (Expo) app
-    ├── app/
-    │   ├── (tabs)/                 → Dashboard, Students, Fees, Alerts, Attendance, Settings
-    │   ├── student/                → Add, View, Edit student screens
-    │   ├── login.js
-    │   ├── verify-email.js
-    │   └── setup-profile.js
-    ├── database/db.js              → SQLite schema + all CRUD operations
-    ├── services/firebase.js        → Firestore sync + offline queue
-    ├── context/                    → AuthContext, ThemeContext, MonthContext
-    ├── components/                 → FloatingCard, StatusBadge, MonthPicker, etc.
-    ├── constants/colors.js         → Light + Dark theme palettes
-    └── assets/                     → App icon, splash screen
+├── 📦 backend/                  → Node.js + Express + MongoDB API
+│   ├── 📂 controllers/          → auth, student, fee, dashboard, notification
+│   ├── 📂 models/               → User, Student, FeeRecord, Notification
+│   ├── 📂 routes/               → /api/auth, /api/students, /api/fees
+│   ├── 🛡  middleware/auth.js   → JWT protect middleware
+│   └── ⚙️  server.js
+└── 📱 mobile/                   → React Native (Expo) app
+    ├── 📂 app/                  → Dashboard, Students, Fees, Alerts, Attendance, Settings
+    ├── 💾 database/db.js        → SQLite schema + CRUD + safe connection
+    ├── ☁️  services/firebase.js → Firestore sync + offline queue
+    ├── 🎛  context/             → AuthContext, SyncContext, ThemeContext, MonthContext
+    ├── 🧩 components/           → StatusBadge, MonthPicker, LoadingScreen, etc.
+    ├── 🔧 utils/                → receiptUtils, timeAgo
+    └── 🖼  assets/              → App icon, splash screen
 ```
 
 ---
 
-## Getting Started
+## 🚀 Getting Started
 
 ### Backend
 
@@ -72,7 +68,7 @@ EduLedger/
 cd backend
 npm install
 cp .env.example .env
-# Fill in MONGO_URI and JWT_SECRET in .env
+# Fill in MONGO_URI and JWT_SECRET
 npm run dev
 ```
 
@@ -80,19 +76,19 @@ npm run dev
 
 ```bash
 cd mobile
-npm install --legacy-peer-deps
+npm install
 cd android
 .\gradlew assembleRelease
 ```
 
 APK output:
 ```
-android\app\build\outputs\apk\release\app-release.apk
+android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ---
 
-## Environment Variables
+## 🔐 Environment Variables
 
 Create `backend/.env` from `backend/.env.example`:
 
@@ -103,11 +99,28 @@ JWT_SECRET=your_jwt_secret
 JWT_EXPIRES_IN=7d
 ```
 
-> `google-services.json` is not included. Add your own Firebase config file at `mobile/android/app/google-services.json`
+> ⚠️ `google-services.json` is not included. Add your own Firebase config at `mobile/android/app/google-services.json`
 
 ---
 
-## App Info
+## ☁️ Data & Cloud Restore
+
+All data syncs per-user to Firestore and restores automatically on reinstall or re-login.
+
+| Data | Cloud Synced | Restored on Reinstall |
+|------|--------------|-----------------------|
+| Students | ✅ | ✅ |
+| Fee Records | ✅ | ✅ |
+| Attendance | ✅ | ✅ |
+| Notifications | ✅ | ✅ |
+| Receipts | ❌ Local only | ❌ Regenerate by marking paid |
+| Dark mode preference | ❌ Device only | ❌ |
+
+Offline changes queue in SQLite and flush to Firestore when connectivity returns.
+
+---
+
+## 📱 App Info
 
 | Property | Value |
 |----------|-------|
@@ -117,9 +130,7 @@ JWT_EXPIRES_IN=7d
 | Platform | Android |
 | Min SDK | 24 (Android 7.0+) |
 | Target SDK | 36 |
-| Fee Month Range | July 2026 – July 2027 |
-| Attendance Range | August 2026 – August 2027 |
 
 ---
 
-*Built with React Native + Expo · Firebase Firestore · SQLite · NetInfo*
+*Built with ❤️ by [Gaganjot Singh](mailto:exegaganjot@gmail.com) · React Native + Expo · Firebase · SQLite*

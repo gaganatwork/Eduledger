@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { useMonth } from '../../context/MonthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useSync } from '../../context/SyncContext';
 import {
   getDashboardData, getAttendanceForDate,
   isHolidayDate, getTodayDateStr,
@@ -17,8 +18,49 @@ import MonthPicker from '../../components/MonthPicker';
 import StatusBadge from '../../components/StatusBadge';
 import FloatingCard from '../../components/FloatingCard';
 import LoadingScreen from '../../components/LoadingScreen';
+import { timeAgo } from '../../utils/timeAgo';
 
 const SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+// ─── Sync status chip (shown in dashboard header) ─────────────────────────────
+function SyncChip({ lastSyncedAt, pendingCount }) {
+  const [label, setLabel] = useState(() => timeAgo(lastSyncedAt));
+
+  useEffect(() => {
+    setLabel(timeAgo(lastSyncedAt));
+    const id = setInterval(() => setLabel(timeAgo(lastSyncedAt)), 30_000);
+    return () => clearInterval(id);
+  }, [lastSyncedAt]);
+
+  const hasPending = pendingCount > 0;
+  const iconName   = hasPending ? 'cloud-upload-outline' : 'cloud-done-outline';
+  const chipOpacity = hasPending ? 1 : 0.75;
+
+  return (
+    <View style={[syncStyles.chip, { opacity: chipOpacity }]}>
+      <Ionicons name={iconName} size={11} color="rgba(255,255,255,0.9)" />
+      <Text style={syncStyles.chipText}>
+        {hasPending
+          ? `${pendingCount} pending · ${label}`
+          : `Synced ${label}`}
+      </Text>
+    </View>
+  );
+}
+
+const syncStyles = StyleSheet.create({
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  chipText: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.82)',
+    fontWeight: '500',
+  },
+});
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 function StatCard({ label, value, color, bg, icon }) {
@@ -134,6 +176,7 @@ export default function DashboardScreen() {
   const { logout, profile } = useAuth();
   const { month, setMonth } = useMonth();
   const { C } = useTheme();
+  const { lastSyncedAt, pendingCount } = useSync();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -202,6 +245,7 @@ export default function DashboardScreen() {
               Hello, {profile?.name?.split(' ')[0] ?? 'Admin'} 👋
             </Text>
             <Text style={styles.headerSub}>{profile?.institute ?? 'Fee Overview'}</Text>
+            <SyncChip lastSyncedAt={lastSyncedAt} pendingCount={pendingCount} />
           </View>
           <View style={styles.headerActions}>
             {(unreadNotifications ?? 0) > 0 && (

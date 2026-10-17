@@ -1,10 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
-import { Colors } from '../constants/colors';
+import { useTheme } from '../context/ThemeContext';
 
 const RING = 120; // base size of logo circle and pulse rings
 
 export default function LoadingScreen({ message = 'Loading...' }) {
+  // ThemeProvider wraps the entire app above DBLoader, so this is always safe.
+  const { C } = useTheme();
   const pulse1 = useRef(new Animated.Value(1)).current;
   const pulse2 = useRef(new Animated.Value(1)).current;
   const pulse3 = useRef(new Animated.Value(1)).current;
@@ -55,7 +57,7 @@ export default function LoadingScreen({ message = 'Loading...' }) {
     anim.interpolate({ inputRange: [1, 2.4], outputRange: [0.4, 0] });
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: C.primary }]}>
       {/* Decorative background blobs */}
       <View style={styles.bgCircle1} />
       <View style={styles.bgCircle2} />
@@ -109,7 +111,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: Colors.primary,
+    // backgroundColor is set dynamically via inline style using C.primary
   },
 
   // Background decorative circles
