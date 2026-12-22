@@ -1,4 +1,5 @@
 import firestore from '@react-native-firebase/firestore';
+import firestore from '@react-native-firebase/firestore';
 import auth from '@react-native-firebase/auth';
 import { getDB, resetDB, clearGeneratedMonthsCache } from '../database/db';
 import { enqueueSync, dequeueSync, getPendingQueue } from '../database/syncQueue';
