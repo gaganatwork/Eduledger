@@ -15,7 +15,6 @@ import {
   cloudHasData,
   flushSyncQueue,
   clearLocalData,
-  forceUploadAllAttendance,
 } from '../services/firebase';
 import LoadingScreen from '../components/LoadingScreen';
 
@@ -68,9 +67,6 @@ function DBLoader({ children }) {
           }
 
           await flushSyncQueue(recordSync);
-          // Force-upload all local attendance to Firestore in case any records
-          // were saved before the firestore import bug was fixed
-          forceUploadAllAttendance().catch(() => {});
           refreshPending();
         }
 
