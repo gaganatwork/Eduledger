@@ -17,6 +17,7 @@ import {
   clearLocalData,
 } from '../services/firebase';
 import LoadingScreen from '../components/LoadingScreen';
+import OTAUpdateManager from '../components/OTAUpdateManager';
 
 function DBLoader({ children }) {
   const { isLoggedIn, user } = useAuth();
@@ -119,6 +120,7 @@ export default function RootLayout() {
               <DBLoader>
                 <StatusBar style="light" />
                 <Stack screenOptions={{ headerShown: false }} />
+                <OTAUpdateManager />
               </DBLoader>
             </SyncProvider>
           </MonthProvider>
