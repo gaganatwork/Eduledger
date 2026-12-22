@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet,
-  Alert, ActivityIndicator, Animated,
+  Alert, ActivityIndicator, Animated, InteractionManager,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -12,6 +12,8 @@ import {
   ATTENDANCE_MIN_DATE,
   ATTENDANCE_MAX_DATE,
 } from '../../database/db';
+import { flushSyncQueue } from '../../services/firebase';
+import { useSync } from '../../context/SyncContext';
 import LoadingScreen from '../../components/LoadingScreen';
 import EmptyState from '../../components/EmptyState';
 import { useTheme } from '../../context/ThemeContext';
@@ -43,9 +45,9 @@ const formatDisplayDate = (dateStr) => {
   return `${DAY_NAMES[d.getDay()]}, ${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
 };
 
-const clamp = (dateStr) => {
+const clamp = (dateStr, maxDate) => {
   if (dateStr < ATTENDANCE_MIN_DATE) return ATTENDANCE_MIN_DATE;
-  if (dateStr > ATTENDANCE_MAX_DATE) return ATTENDANCE_MAX_DATE;
+  if (dateStr > maxDate) return maxDate;
   return dateStr;
 };
 
@@ -96,7 +98,8 @@ const StudentRow = React.memo(function StudentRow({ item, index, onToggle, isHol
 export default function AttendanceScreen() {
   const today = getTodayDateStr();
   const { C } = useTheme();
-  const [date, setDate] = useState(clamp(today));
+  const { recordSync, refreshPending } = useSync();
+  const [date, setDate] = useState(clamp(today, today));
   const [rows, setRows] = useState([]);
   const [isHoliday, setIsHoliday] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -124,7 +127,10 @@ export default function AttendanceScreen() {
     }
   }, []);
 
-  useEffect(() => { loadDate(date); }, [date]);
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => { loadDate(date); });
+    return () => task.cancel();
+  }, [date]);
 
   const handleToggle = useCallback((studentId) => {
     setRows((prev) =>
@@ -149,6 +155,7 @@ export default function AttendanceScreen() {
     setSaving(true);
     try {
       await saveAttendance(date, rows, isHoliday);
+      flushSyncQueue(recordSync).then(refreshPending).catch(() => {});
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } catch (err) {
@@ -158,12 +165,12 @@ export default function AttendanceScreen() {
     }
   };
 
-  const goBack    = () => setDate((d) => clamp(addDays(d, -1)));
-  const goForward = () => setDate((d) => clamp(addDays(d, +1)));
-  const goToToday = () => setDate(clamp(today));
+  const goBack    = () => setDate((d) => clamp(addDays(d, -1), today));
+  const goForward = () => setDate((d) => clamp(addDays(d, +1), today));
+  const goToToday = () => setDate(clamp(today, today));
 
   const canGoBack    = date > ATTENDANCE_MIN_DATE;
-  const canGoForward = date < ATTENDANCE_MAX_DATE;
+  const canGoForward = date < today;
   const isToday      = date === today;
 
   const { presentCount, absentCount } = useMemo(() => ({

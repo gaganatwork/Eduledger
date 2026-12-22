@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';import {
   View, Text, FlatList, TouchableOpacity, StyleSheet,
-  Alert, RefreshControl, ActivityIndicator, ScrollView,
+  Alert, RefreshControl, ActivityIndicator, ScrollView, InteractionManager,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { File, Paths } from 'expo-file-system';
@@ -8,7 +8,7 @@ import * as Sharing from 'expo-sharing';
 import { useMonth } from '../../context/MonthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { getMonthlyFees, updateFeeStatus, saveReceipt } from '../../database/db';
+import { getMonthlyFees, updateFeeStatus, saveReceipt, getCurrentMonth } from '../../database/db';
 import { generateReceiptNumber, buildReceiptHTML } from '../../utils/receiptUtils';
 import MonthPicker from '../../components/MonthPicker';
 import StatusBadge from '../../components/StatusBadge';
@@ -87,6 +87,7 @@ export default function FeesScreen() {
   const { month, setMonth } = useMonth();
   const { C }               = useTheme();
   const { profile, user }   = useAuth();
+  const currentMonth = getCurrentMonth();
 
   const [records,    setRecords]    = useState([]);
   const [loading,    setLoading]    = useState(true);
@@ -103,7 +104,14 @@ export default function FeesScreen() {
     } finally { setLoading(false); setRefreshing(false); }
   }, [month]);
 
-  useEffect(() => { setLoading(true); fetchFees(); }, [fetchFees]);
+  useEffect(() => {
+    setLoading(true);
+    let timer;
+    const task = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => fetchFees(), 80);
+    });
+    return () => { task.cancel(); clearTimeout(timer); };
+  }, [fetchFees]);
 
   // ── Status change — patch state directly, generate & share receipt ─────────
   const handleStatusChange = useCallback(async (record, newStatus) => {
@@ -219,7 +227,7 @@ export default function FeesScreen() {
         </View>
       </View>
 
-      <MonthPicker value={month} onChange={setMonth} />
+      <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
 
       <View style={styles.summaryRow}>
         {[

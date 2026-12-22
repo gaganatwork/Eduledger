@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  RefreshControl, Alert, Animated,
+  RefreshControl, Alert, Animated, InteractionManager,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -11,7 +11,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useSync } from '../../context/SyncContext';
 import {
   getDashboardData, getAttendanceForDate,
-  isHolidayDate, getTodayDateStr,
+  isHolidayDate, getTodayDateStr, getCurrentMonth,
 } from '../../database/db';
 import { clearLocalData } from '../../services/firebase';
 import MonthPicker from '../../components/MonthPicker';
@@ -177,6 +177,7 @@ export default function DashboardScreen() {
   const { month, setMonth } = useMonth();
   const { C } = useTheme();
   const { lastSyncedAt, pendingCount } = useSync();
+  const currentMonth = getCurrentMonth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -203,7 +204,11 @@ export default function DashboardScreen() {
     setLoading(true);
     fadeAnim.setValue(0);
     scaleAnim.setValue(0.96);
-    fetchData();
+    let timer;
+    const task = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => fetchData(), 80);
+    });
+    return () => { task.cancel(); clearTimeout(timer); };
   }, [fetchData]);
 
   const handleLogout = () => {
@@ -292,7 +297,7 @@ export default function DashboardScreen() {
           </View>
         </Animated.View>
 
-        <MonthPicker value={month} onChange={setMonth} />
+        <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
 
         {/* Stat grid */}
         <Animated.View style={[styles.statsGrid, { opacity: fadeAnim }]}>

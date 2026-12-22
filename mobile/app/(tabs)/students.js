@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, TextInput,
   StyleSheet, Alert, RefreshControl,
@@ -67,27 +67,32 @@ const StudentCard = React.memo(function StudentCard({ student, onDelete, index, 
 });
 export default function StudentsScreen() {
   const { C } = useTheme();
-  const [students, setStudents] = useState([]);
+  const [allStudents, setAllStudents] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchStudents = useCallback(async () => {
     try {
-      const data = await getStudents(search);
-      setStudents(data);
+      const data = await getStudents();
+      setAllStudents(data);
     } catch (err) {
       Alert.alert('Error', err.message);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [search]);
+  }, []);
 
-  useEffect(() => {
-    const t = setTimeout(() => fetchStudents(), 300);
-    return () => clearTimeout(t);
-  }, [fetchStudents]);
+  useEffect(() => { fetchStudents(); }, [fetchStudents]);
+
+  const students = useMemo(() => {
+    if (!search.trim()) return allStudents;
+    const q = search.toLowerCase();
+    return allStudents.filter(
+      (s) => s.name.toLowerCase().includes(q) || s.phone.includes(q)
+    );
+  }, [allStudents, search]);
 
   const handleDelete = useCallback((student) => {
     Alert.alert('Delete Student', `Delete ${student.name}? This cannot be undone.`, [
@@ -95,7 +100,7 @@ export default function StudentsScreen() {
       { text: 'Delete', style: 'destructive',
         onPress: async () => {
           await deleteStudent(student.id);
-          setStudents((prev) => prev.filter((s) => s.id !== student.id));
+          setAllStudents((prev) => prev.filter((s) => s.id !== student.id));
         },
       },
     ]);
@@ -111,7 +116,7 @@ export default function StudentsScreen() {
           <Text style={styles.headerTitle}>Students</Text>
           <View style={styles.headerSubRow}>
             <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{students.length}</Text>
+              <Text style={styles.countBadgeText}>{allStudents.length}</Text>
             </View>
             <Text style={styles.headerSub}>enrolled</Text>
           </View>

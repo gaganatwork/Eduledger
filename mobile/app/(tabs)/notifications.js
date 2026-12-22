@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  Alert, RefreshControl, SectionList,
+  Alert, RefreshControl, SectionList, InteractionManager,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
@@ -19,24 +19,21 @@ const NOTIF_CONFIG = {
 };
 
 // Cache date string per created_at value to avoid repeated Date allocations
-const dateCache = new Map();
+let dateCache = new Map();
 const getDateStr = (created_at) => {
   if (!dateCache.has(created_at)) {
     dateCache.set(created_at, new Date(created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
   }
   return dateCache.get(created_at);
 };
-
-// Memoized today check
-let _todayKey = '';
 const getTodayKey = () => {
   const now = new Date();
   return `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
 };
 function isToday(dateStr) {
-  if (!_todayKey) _todayKey = getTodayKey();
+  const todayKey = getTodayKey();
   const d = new Date(dateStr);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` === _todayKey;
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` === todayKey;
 }
 
 const NotifCard = React.memo(function NotifCard({ notif, onRead, onDelete, C }) {
@@ -96,12 +93,19 @@ export default function NotificationsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchNotifs = useCallback(async () => {
-    try { const data = await getNotifications(); setNotifications(data); }
+    try {
+      dateCache = new Map();
+      const data = await getNotifications();
+      setNotifications(data);
+    }
     catch (err) { Alert.alert('Error', err.message); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
 
-  useEffect(() => { fetchNotifs(); }, [fetchNotifs]);
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => { fetchNotifs(); });
+    return () => task.cancel();
+  }, [fetchNotifs]);
 
   const handleRead = useCallback(async (id) => {
     await markNotificationRead(id);

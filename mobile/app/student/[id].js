@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, Alert, RefreshControl,
+  StyleSheet, Alert, RefreshControl, InteractionManager,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -57,7 +57,10 @@ export default function StudentDetailScreen() {
     }
   }, [id]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => { fetchData(); });
+    return () => task.cancel();
+  }, [fetchData]);
 
   const handleDelete = () => {
     Alert.alert(
