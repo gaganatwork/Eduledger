@@ -11,9 +11,11 @@ const MONTHS = [
 const MIN_MONTH = '2026-07';
 const MAX_MONTH = '2030-12';
 
-export default function MonthPicker({ value, onChange }) {
+export default function MonthPicker({ value, onChange, maxMonth }) {
   const { C } = useTheme();
   const [year, month] = value.split('-').map(Number);
+
+  const effectiveMax = maxMonth || MAX_MONTH;
 
   const handlePrev = () => {
     const d = new Date(year, month - 2);
@@ -24,11 +26,11 @@ export default function MonthPicker({ value, onChange }) {
   const handleNext = () => {
     const d = new Date(year, month);
     const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    if (next <= MAX_MONTH) onChange(next);
+    if (next <= effectiveMax) onChange(next);
   };
 
   const canGoPrev = value > MIN_MONTH;
-  const canGoNext = value < MAX_MONTH;
+  const canGoNext = value < effectiveMax;
 
   return (
     <View style={[styles.container, { backgroundColor: C.surface, shadowColor: C.shadow, borderColor: C.border }]}>
