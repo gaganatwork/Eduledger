@@ -11,13 +11,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initDB, initAttendanceTable, initReceiptsTable, getDB, resetDB } from '../database/db';
 import {
   restoreFromCloud,
+  restoreAttendanceFromCloud,
   cloudHasData,
   flushSyncQueue,
   clearLocalData,
 } from '../services/firebase';
 import LoadingScreen from '../components/LoadingScreen';
 
-// ─── Inner loader: handles DB init + cloud restore + sync flush ───────────────
 function DBLoader({ children }) {
   const { isLoggedIn, user } = useAuth();
   const { recordSync, refreshPending } = useSync();
@@ -28,7 +28,6 @@ function DBLoader({ children }) {
   const wasOffline = useRef(false);
   const lastUid = useRef(null);
 
-  // Initialise DB, restore from cloud if needed, flush pending sync queue
   useEffect(() => {
     const setup = async () => {
       try {
@@ -41,7 +40,6 @@ function DBLoader({ children }) {
         if (isLoggedIn && user) {
           const currentUid = user.uid;
 
-          // Different user logged in — clear old local data first
           if (lastUid.current && lastUid.current !== currentUid) {
             setStatus('Switching account...');
             await clearLocalData();
@@ -49,9 +47,10 @@ function DBLoader({ children }) {
           lastUid.current = currentUid;
 
           const database = await getDB();
-          const existing = await database.getFirstAsync(`SELECT id FROM students LIMIT 1`);
+          const existingStudent = await database.getFirstAsync(`SELECT id FROM students LIMIT 1`);
+          const existingAttendance = await database.getFirstAsync(`SELECT id FROM attendance LIMIT 1`);
 
-          if (!existing) {
+          if (!existingStudent) {
             setStatus('Checking cloud backup...');
             const hasCloud = await cloudHasData();
             if (hasCloud) {
@@ -61,6 +60,10 @@ function DBLoader({ children }) {
             } else {
               setStatus('Ready!');
             }
+          } else if (!existingAttendance) {
+            setStatus('Restoring attendance...');
+            await restoreAttendanceFromCloud();
+            setStatus('Ready!');
           }
 
           await flushSyncQueue(recordSync);
@@ -70,14 +73,13 @@ function DBLoader({ children }) {
         setReady(true);
       } catch (err) {
         console.log('Setup error:', err.message);
-        setReady(true); // Don't block the app on error
+        setReady(true);
       }
     };
 
     setup();
   }, [isLoggedIn, user?.uid]);
 
-  // Flush sync queue when internet connectivity returns
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       const isOnline = state.isConnected && state.isInternetReachable;
@@ -90,24 +92,23 @@ function DBLoader({ children }) {
     return () => unsubscribe();
   }, [recordSync, refreshPending]);
 
-  // Flush sync queue when app comes to foreground
-  // Also reset DB handle — Android can GC the native SQLite object while in background
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (appState.current.match(/inactive|background/) && nextState === 'active') {
-        resetDB(); // force re-open on next query to avoid stale NullPointerException
-        flushSyncQueue(recordSync).then(refreshPending);
+        resetDB();
+        if (isLoggedIn) {
+          flushSyncQueue(recordSync).then(refreshPending);
+        }
       }
       appState.current = nextState;
     });
     return () => subscription.remove();
-  }, [recordSync, refreshPending]);
+  }, [recordSync, refreshPending, isLoggedIn]);
 
   if (!ready) return <LoadingScreen message={status} />;
   return children;
 }
 
-// ─── Root layout ──────────────────────────────────────────────────────────────
 export default function RootLayout() {
   return (
     <SafeAreaProvider>

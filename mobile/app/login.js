@@ -74,7 +74,7 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await signIn(loginEmail.trim().toLowerCase(), loginPassword);
-      router.replace('/');
+      // Navigation handled by onAuthStateChanged in index.js
     } catch (err) {
       shake();
       Alert.alert('Login Failed', err.message);

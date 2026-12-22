@@ -30,13 +30,11 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
-  // profileReady: true once we've finished checking Firestore for the profile
-  // Prevents flash to setup-profile while profile is still loading
   const [profileReady, setProfileReady] = useState(false);
 
   useEffect(() => {
     const unsubscribe = auth().onAuthStateChanged(async (firebaseUser) => {
-      setProfileReady(false); // reset on every auth state change
+      setProfileReady(false);
       setUser(firebaseUser);
       if (firebaseUser) {
         try {
@@ -71,10 +69,7 @@ export const AuthProvider = ({ children }) => {
         await auth().signOut();
         throw new Error('Please verify your email before signing in. Check your inbox.');
       }
-      const userProfile = await loadProfile(cred.user.uid);
-      setProfile(userProfile);
-      setProfileReady(true);
-      setUser(cred.user);
+      // Navigation driven by onAuthStateChanged — no manual state sets here
       return cred.user;
     } catch (err) {
       if (err.message?.includes('verify your email')) throw err;

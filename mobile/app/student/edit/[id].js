@@ -6,8 +6,9 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { getStudentById, updateStudent } from '../../../database/db';
+import { getStudentById, updateStudent, getCurrentMonth } from '../../../database/db';
 import LoadingScreen from '../../../components/LoadingScreen';
+import MonthPicker from '../../../components/MonthPicker';
 import { useTheme } from '../../../context/ThemeContext';
 
 function Field({ label, required, children, C }) {
@@ -25,13 +26,15 @@ export default function EditStudentScreen() {
   const { id } = useLocalSearchParams();
   const { C } = useTheme();
   const [form, setForm] = useState(null);
+  const [enrolledMonth, setEnrolledMonth] = useState(getCurrentMonth());
   const [pageLoading, setPageLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
   const set = (key) => (val) => setForm((f) => ({ ...f, [key]: val }));
-  const classRef = useRef(null);
-  const feeRef   = useRef(null);
-  const phoneRef = useRef(null);
-  const emailRef = useRef(null);
+  const classRef  = useRef(null);
+  const feeRef    = useRef(null);
+  const phoneRef  = useRef(null);
+  const emailRef  = useRef(null);
   const parentRef = useRef(null);
 
   useEffect(() => {
@@ -42,6 +45,8 @@ export default function EditStudentScreen() {
         email: s.email || '', parentName: s.parent_name || '',
         monthlyFee: String(s.monthly_fee),
       });
+      const em = s.enrolled_month || (s.created_at ? s.created_at.slice(0, 7) : getCurrentMonth());
+      setEnrolledMonth(em);
       setPageLoading(false);
     });
   }, [id]);
@@ -54,7 +59,11 @@ export default function EditStudentScreen() {
     if (isNaN(fee) || fee <= 0) { Alert.alert('Invalid fee', 'Monthly fee must be a positive number.'); return; }
     setSaving(true);
     try {
-      await updateStudent(id, { name: form.name.trim(), class: form.class.trim(), phone: form.phone.trim(), email: form.email.trim(), parent_name: form.parentName.trim(), monthly_fee: fee });
+      await updateStudent(id, {
+        name: form.name.trim(), class: form.class.trim(), phone: form.phone.trim(),
+        email: form.email.trim(), parent_name: form.parentName.trim(),
+        monthly_fee: fee, enrolled_month: enrolledMonth,
+      });
       Alert.alert('Saved', 'Student updated successfully!', [{ text: 'OK', onPress: () => router.back() }]);
     } catch (err) { Alert.alert('Error', err.message); }
     finally { setSaving(false); }
@@ -78,9 +87,7 @@ export default function EditStudentScreen() {
 
         <View style={[styles.section, { backgroundColor: C.surface, shadowColor: C.shadow }]}>
           <View style={styles.sectionHeaderRow}>
-            <View style={[styles.sectionIconBox, { backgroundColor: C.primaryGhost }]}>
-              <Ionicons name="person" size={16} color={C.primary} />
-            </View>
+            <View style={[styles.sectionIconBox, { backgroundColor: C.primaryGhost }]}><Ionicons name="person" size={16} color={C.primary} /></View>
             <Text style={[styles.sectionTitle, { color: C.text }]}>Student Info</Text>
           </View>
           <Field label="Full Name" required C={C}>
@@ -96,9 +103,20 @@ export default function EditStudentScreen() {
 
         <View style={[styles.section, { backgroundColor: C.surface, shadowColor: C.shadow }]}>
           <View style={styles.sectionHeaderRow}>
-            <View style={[styles.sectionIconBox, { backgroundColor: C.primaryGhost }]}>
-              <Ionicons name="call" size={16} color={C.primary} />
-            </View>
+            <View style={[styles.sectionIconBox, { backgroundColor: C.primaryGhost }]}><Ionicons name="calendar" size={16} color={C.primary} /></View>
+            <Text style={[styles.sectionTitle, { color: C.text }]}>Enrollment Month</Text>
+          </View>
+          <Text style={[styles.enrollHint, { color: C.textMuted }]}>
+            Fees and attendance are tracked from this month onwards.
+          </Text>
+          <View style={styles.pickerWrap}>
+            <MonthPicker value={enrolledMonth} onChange={setEnrolledMonth} />
+          </View>
+        </View>
+
+        <View style={[styles.section, { backgroundColor: C.surface, shadowColor: C.shadow }]}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={[styles.sectionIconBox, { backgroundColor: C.primaryGhost }]}><Ionicons name="call" size={16} color={C.primary} /></View>
             <Text style={[styles.sectionTitle, { color: C.text }]}>Contact Info</Text>
           </View>
           <Field label="Phone Number" required C={C}>
@@ -133,6 +151,8 @@ const styles = StyleSheet.create({
   field: { marginBottom: 14 },
   label: { fontSize: 13, fontWeight: '600', marginBottom: 6 },
   input: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, height: 48, fontSize: 15 },
+  enrollHint: { fontSize: 12, marginBottom: 10, lineHeight: 17 },
+  pickerWrap: { marginHorizontal: -2 },
   saveBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 16, height: 54, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 8 },
   saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
 });

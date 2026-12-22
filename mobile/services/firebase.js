@@ -1,20 +1,14 @@
 import firestore from '@react-native-firebase/firestore';
 import auth from '@react-native-firebase/auth';
-import { getDB, resetDB } from '../database/db';
+import { getDB, resetDB, clearGeneratedMonthsCache } from '../database/db';
 import { enqueueSync, dequeueSync, getPendingQueue } from '../database/syncQueue';
 
-// ─── Sync timestamp callback ──────────────────────────────────────────────────
-// Set by SyncContext via setSyncCallback(). Called whenever any individual
-// sync operation succeeds so the "Last synced" timestamp stays current even
-// when there is no flush (the queue is empty but direct writes succeed).
 let _onSynced = null;
 export const setSyncCallback = (fn) => { _onSynced = fn; };
 const stampSync = () => { if (_onSynced) _onSynced(); };
 
-// ─── Current user ID ──────────────────────────────────────────────────────────
 const uid = () => auth().currentUser?.uid;
 
-// ─── Per-user collection references ──────────────────────────────────────────
 const studentsCol = () =>
   firestore().collection('users').doc(uid()).collection('students');
 const feeRecordsCol = () =>
@@ -24,7 +18,6 @@ const notificationsCol = () =>
 const attendanceCol = () =>
   firestore().collection('users').doc(uid()).collection('attendance');
 
-// ─── Restore FROM Firestore → SQLite (on fresh install / new login) ───────────
 export const restoreFromCloud = async () => {
   try {
     if (!uid()) return false;
@@ -35,11 +28,12 @@ export const restoreFromCloud = async () => {
       const s = d.data();
       await database.runAsync(
         `INSERT OR REPLACE INTO students
-           (id, name, class, phone, email, parent_name, monthly_fee, is_active, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+           (id, name, class, phone, email, parent_name, monthly_fee, is_active, enrolled_month, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
         [
           s.id, s.name, s.class, s.phone, s.email || '',
           s.parent_name || '', s.monthly_fee, s.is_active ?? 1,
+          s.enrolled_month || null,
           s.created_at || new Date().toISOString(),
         ]
       );
@@ -106,7 +100,31 @@ export const cloudHasData = async () => {
   }
 };
 
-// ─── Sync student TO Firestore ────────────────────────────────────────────────
+export const restoreAttendanceFromCloud = async () => {
+  try {
+    if (!uid()) return false;
+    const database = await getDB();
+    const attendanceSnap = await attendanceCol().get();
+    for (const d of attendanceSnap.docs) {
+      const a = d.data();
+      await database.runAsync(
+        `INSERT OR REPLACE INTO attendance
+           (id, student_id, date, status, created_at)
+         VALUES (?,?,?,?,?)`,
+        [
+          a.id, a.student_id, a.date, a.status,
+          a.created_at || new Date().toISOString(),
+        ]
+      );
+    }
+    console.log(`✅ Attendance restored from Firestore (${attendanceSnap.docs.length} records)`);
+    return true;
+  } catch (err) {
+    console.log('⚠️ restoreAttendanceFromCloud failed:', err.message);
+    return false;
+  }
+};
+
 export const syncStudent = async (student) => {
   if (!uid()) return;
   const payload = {
@@ -118,6 +136,7 @@ export const syncStudent = async (student) => {
     parent_name: student.parent_name || '',
     monthly_fee: student.monthly_fee,
     is_active: student.is_active ?? 1,
+    enrolled_month: student.enrolled_month || null,
     created_at: student.created_at || new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
@@ -134,7 +153,6 @@ export const deleteStudentFromCloud = async (id) => {
   if (!uid()) return;
   try {
     await studentsCol().doc(String(id)).delete();
-    // Cascade-delete related fee records and notifications from cloud
     const fees = await feeRecordsCol().where('student_id', '==', Number(id)).get();
     for (const d of fees.docs) await d.ref.delete();
     const notifs = await notificationsCol().where('student_id', '==', Number(id)).get();
@@ -145,7 +163,6 @@ export const deleteStudentFromCloud = async (id) => {
   }
 };
 
-// ─── Sync fee record TO Firestore ─────────────────────────────────────────────
 export const syncFeeRecord = async (feeRecord) => {
   if (!uid()) return;
   const payload = {
@@ -168,7 +185,6 @@ export const syncFeeRecord = async (feeRecord) => {
   }
 };
 
-// ─── Sync notification TO Firestore ──────────────────────────────────────────
 export const syncNotification = async (notif) => {
   if (!uid()) return;
   const payload = {
@@ -211,18 +227,11 @@ export const updateNotificationReadInCloud = async (id, isRead) => {
   }
 };
 
-// ─── Flush offline sync queue ─────────────────────────────────────────────────
-/**
- * Flush the offline sync queue to Firestore.
- * @param {function} [onSynced] - optional callback invoked after a successful
- *   flush (even a partial one). Used by SyncContext to stamp the timestamp.
- */
 export const flushSyncQueue = async (onSynced) => {
   try {
     if (!uid()) return;
     const queue = await getPendingQueue();
     if (queue.length === 0) {
-      // Nothing queued — still counts as "in sync", stamp if callback given
       if (onSynced) onSynced();
       return;
     }
@@ -275,18 +284,12 @@ export const flushSyncQueue = async (onSynced) => {
       }
     }
 
-    // Stamp the sync time if at least one item flushed successfully
     if (anySucceeded && onSynced) onSynced();
   } catch (err) {
     console.log('flushSyncQueue error:', err.message);
   }
 };
 
-// ─── Attendance collection reference ─────────────────────────────────────────
-// (defined at module top — used in restoreFromCloud, flushSyncQueue,
-// syncAttendanceRecord, deleteAttendanceFromCloud)
-
-// ─── Sync attendance record TO Firestore ─────────────────────────────────────
 export const syncAttendanceRecord = async (record) => {
   if (!uid()) return;
   const payload = {
@@ -306,7 +309,6 @@ export const syncAttendanceRecord = async (record) => {
   }
 };
 
-// ─── Delete attendance record FROM Firestore ──────────────────────────────────
 export const deleteAttendanceFromCloud = async (id) => {
   if (!uid()) return;
   try {
@@ -317,7 +319,6 @@ export const deleteAttendanceFromCloud = async (id) => {
   }
 };
 
-// ─── Clear local SQLite data on logout ───────────────────────────────────────
 export const clearLocalData = async () => {
   try {
     const database = await getDB();
@@ -327,7 +328,8 @@ export const clearLocalData = async () => {
     await database.runAsync(`DELETE FROM attendance`);
     await database.runAsync(`DELETE FROM sync_queue`);
     await database.runAsync(`DELETE FROM receipts`);
-    resetDB(); // also clears the _generatedMonths cache
+    clearGeneratedMonthsCache();
+    resetDB();
     console.log('✅ Local data cleared on logout');
   } catch (err) {
     console.log('clearLocalData error:', err.message);
