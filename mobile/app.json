@@ -2,7 +2,14 @@
   "expo": {
     "name": "EduLedger",
     "slug": "tuition-fee",
-    "version": "1.0.0",
+    "version": "1.1.0",
+    "runtimeVersion": "1.1.0",
+    "updates": {
+      "url": "https://u.expo.dev/4c142831-15b9-4f29-9182-e08f9d50231d",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -27,7 +34,8 @@
       "expo-sqlite",
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-updates"
     ],
     "extra": {
       "router": {},
