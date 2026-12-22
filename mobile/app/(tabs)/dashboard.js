@@ -249,7 +249,7 @@ export default function DashboardScreen() {
             <Text style={styles.headerGreeting}>
               Hello, {profile?.name?.split(' ')[0] ?? 'Admin'} 👋
             </Text>
-            <Text style={styles.headerSub}>{profile?.institute ?? 'Fee Overview'}</Text>
+            <Text style={styles.headerSub}>{profile?.institute ?? 'Fee Overview'} • v1.1.0</Text>
             <SyncChip lastSyncedAt={lastSyncedAt} pendingCount={pendingCount} />
           </View>
           <View style={styles.headerActions}>
