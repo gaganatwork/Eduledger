@@ -309,6 +309,42 @@ export const syncAttendanceRecord = async (record) => {
   }
 };
 
+// ─── Force upload ALL local attendance to Firestore ───────────────────────────
+// Called once on startup to ensure any attendance saved before the firestore
+// import bug was fixed gets pushed to the cloud.
+export const forceUploadAllAttendance = async () => {
+  try {
+    if (!uid()) return;
+    const database = await getDB();
+    const rows = await database.getAllAsync(`SELECT * FROM attendance`);
+    if (rows.length === 0) return;
+    console.log(`⬆️ Force-uploading ${rows.length} attendance records to Firestore...`);
+    let uploaded = 0;
+    for (const r of rows) {
+      try {
+        await attendanceCol().doc(String(r.id)).set({
+          id: r.id,
+          student_id: r.student_id,
+          date: r.date,
+          status: r.status,
+          created_at: r.created_at || new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+        uploaded++;
+      } catch (err) {
+        await enqueueSync('set', 'attendance', r.id, {
+          id: r.id, student_id: r.student_id, date: r.date,
+          status: r.status, created_at: r.created_at || new Date().toISOString(),
+        });
+      }
+    }
+    console.log(`✅ Force-uploaded ${uploaded}/${rows.length} attendance records`);
+    if (uploaded > 0) stampSync();
+  } catch (err) {
+    console.log('forceUploadAllAttendance error:', err.message);
+  }
+};
+
 export const deleteAttendanceFromCloud = async (id) => {
   if (!uid()) return;
   try {
