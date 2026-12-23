@@ -18,12 +18,12 @@ A mobile + backend solution for tuition centers and private teachers to manage s
 - 💰 **Fee Tracking** — Auto-generated monthly records, mark Full / Half / Missing / Absent; month navigation capped at the current month
 - 🧾 **Instant Receipts** — Marking paid instantly generates a receipt and opens share sheet (WhatsApp, Gmail, etc.)
 - 📅 **Daily Attendance** — Tap to mark absent, holiday toggle, auto-sync; date navigation capped at today
-- 📊 **Dashboard** — Collection stats, today's attendance card, 6‑month trend chart; month capped at current month
+- 📊 **Dashboard** — Collection stats, today's attendance card, 6-month trend chart; month capped at current month
 - 🔔 **Notifications** — Alerts for missing/partial fees, grouped Today / Earlier
 - 🌙 **Dark Mode** — Full theme toggle, persists across restarts
 - 📶 **Offline First** — Works without internet, syncs to Firebase Firestore when online
 - ☁️ **Cloud Backup** — Per-user Firestore sync, auto-restores on reinstall or re-login — including attendance
-- 🔄 **OTA Updates** — Push JS/code changes to installed apps instantly via EAS Update — no rebuild, no reinstall
+- 🔄 **OTA Updates** — Push JS/code changes to installed apps instantly via EAS Update — no rebuild, no reinstall; app shows toast notifications for update status
 
 ---
 
@@ -57,7 +57,7 @@ EduLedger/
     ├── 💾 database/db.js        → SQLite schema + CRUD + safe connection
     ├── ☁️  services/firebase.js → Firestore sync + offline queue
     ├── 🎛  context/             → AuthContext, SyncContext, ThemeContext, MonthContext
-    ├── 🧩 components/           → StatusBadge, MonthPicker, LoadingScreen, etc.
+    ├── 🧩 components/           → StatusBadge, MonthPicker, OTAUpdateManager, LoadingScreen, etc.
     ├── 🔧 utils/                → receiptUtils, timeAgo
     └── 🖼  assets/              → App icon, splash screen
 ```
@@ -66,16 +66,27 @@ EduLedger/
 
 ## 🔄 OTA Updates (no rebuild needed)
 
-The app ships with `expo-updates` built in. Any JavaScript/JSX change — screens, logic, styles, queries — can be pushed straight to installed apps.
+The app ships with `expo-updates` built in. Any JavaScript/JSX change — screens, logic, styles, queries — can be pushed straight to installed apps without rebuilding the APK or reinstalling.
 
-### Push an update
+### How it works on the user's phone
+
+Every time the app opens, `OTAUpdateManager` runs in the background (2 second delay so the app loads first):
+
+| Step | What the user sees |
+|------|--------------------|
+| Update available | 🟣 Purple toast — "Update available — downloading..." |
+| Download complete | 🟡 Yellow toast — "Update downloaded! Restarting..." |
+| App restarts automatically | — |
+| After restart | 🟢 Green toast — "App updated successfully ✓" |
+| No update available | 🔵 Blue toast — "App is up to date ✓" (auto-dismisses in 4s) |
+| Offline / error | 🔴 Red toast — shows exact error message |
+
+### Push an update (one command)
 
 ```powershell
 cd mobile
-eas update --branch production --environment production --message "what changed"
+eas update --channel production --environment production --message "what changed"
 ```
-
-The phone downloads the new bundle the next time the app opens and runs it on the following launch — open the app twice after publishing.
 
 ### Update dashboard
 
@@ -89,9 +100,22 @@ https://expo.dev/accounts/gagan_0/projects/tuition-fee/updates
 | New JS-only npm package | ❌ OTA only |
 | New native library (camera, push, PDF) | ✅ Rebuild |
 | Permissions, icon, app name | ✅ Rebuild |
-| Expo SDK upgrade | ✅ Rebuild + bump `runtimeVersion` in `app.json`, then republish the update so versions match |
+| Expo SDK upgrade | ✅ Rebuild + bump `runtimeVersion` in `app.json` |
 
-Current `runtimeVersion`: **1.1.0**
+**Current runtime version:** `1.1.0`
+**EAS channel:** `production`
+**EAS project ID:** `4c142831-15b9-4f29-9182-e08f9d50231d`
+
+### OTA configuration (AndroidManifest.xml)
+
+```xml
+<meta-data android:name="expo.modules.updates.ENABLED" android:value="true"/>
+<meta-data android:name="expo.modules.updates.EXPO_UPDATE_URL" android:value="https://u.expo.dev/4c142831-15b9-4f29-9182-e08f9d50231d"/>
+<meta-data android:name="expo.modules.updates.EXPO_RUNTIME_VERSION" android:value="1.1.0"/>
+<meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
+<!-- Channel name must be set via request headers key — not EXPO_RELEASE_CHANNEL -->
+<meta-data android:name="expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY" android:value="{&quot;expo-channel-name&quot;:&quot;production&quot;}"/>
+```
 
 ---
 
@@ -121,7 +145,7 @@ APK output:
 android/app/build/outputs/apk/release/app-release.apk
 ```
 
-> Gradle JVM settings live in `mobile/android/gradle.properties` (4 GB heap / 1 GB metaspace — required for the expo-updates Kotlin build).
+> Gradle JVM settings in `mobile/android/gradle.properties` — 4 GB heap / 1 GB metaspace (required for the expo-updates Kotlin build).
 
 ---
 
@@ -142,7 +166,7 @@ JWT_EXPIRES_IN=7d
 
 ## ☁️ Data & Cloud Restore
 
-All data syncs per-user to Firestore and restores automatically on reinstall or re-login. If attendance is missing after a reinstall (e.g. a pending sync queue was wiped), it is restored separately from Firestore.
+All data syncs per-user to Firestore and restores automatically on reinstall or re-login. If attendance is missing after a reinstall, it is restored separately from Firestore.
 
 | Data | Cloud Synced | Restored on Reinstall |
 |------|--------------|-----------------------|
@@ -157,14 +181,19 @@ Offline changes queue in SQLite and flush to Firestore when connectivity returns
 
 ---
 
-## 🆕 Changelog — v1.1.0
+## 🆕 Changelog
 
-- **Enrollment month** — new `enrolled_month` column; fee generation, fee lists, attendance lists, dashboard stats, and per-student attendance summaries all respect it. Add/Edit student screens include an enrollment month picker. Existing students are backfilled from `created_at`.
-- **Month navigation caps** — Fees and Dashboard MonthPickers stop at the current calendar month; Attendance date navigator stops at today.
-- **Attendance reliability** — attendance sync is awaited (`Promise.all`), the sync queue flushes immediately after every Save Attendance, and attendance restores separately from Firestore when missing after reinstall.
-- **Bug fixes** — auth race conditions on login removed, stale midnight detection in notifications, unbounded date cache, InteractionManager cleanup in all screens, foreground sync guarded by login state.
-- **Performance** — in-memory student search, InteractionManager-deferred DB queries on all tabs, 80 ms month-picker debounce, fee-generation cache survives app foreground cycles.
-- **OTA updates** — expo-updates integrated, EAS Update channel `production`, runtime version `1.1.0`.
+### v1.1.0
+
+- **Enrollment month** — `enrolled_month` on every student; fees, attendance, dashboard all scoped from enrollment month
+- **Month navigation caps** — Fees and Dashboard MonthPickers stop at current month; Attendance date navigator stops at today
+- **OTA updates** — `expo-updates` integrated, EAS Update channel `production`, runtime version `1.1.0`
+- **OTA notification system** — `OTAUpdateManager` component shows toast notifications: purple (downloading), yellow (restarting), green (updated ✓), blue (up to date), red (error with message)
+- **Attendance reliability** — sync awaited with `Promise.all`, queue flushed after every Save, attendance restores separately on reinstall
+- **Firebase import fix** — missing `firestore` import caused all Firestore sync to fail silently; fixed
+- **OTA channel fix** — HTTP 400 fixed by sending `expo-channel-name` via `UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY`; HTTP 404 fixed by creating the EAS `production` channel
+- **Bug fixes** — auth race conditions, stale midnight detection, InteractionManager cleanup, foreground sync guard
+- **Performance** — in-memory student search, InteractionManager-deferred DB queries, 80ms month-picker debounce
 
 ---
 
@@ -174,12 +203,13 @@ Offline changes queue in SQLite and flush to Firestore when connectivity returns
 |----------|-------|
 | App Name | EduLedger |
 | Package | com.tuitionpro.app |
-| Version | 1.1.0 |
+| Version | 1.1.0 (versionCode 2) |
 | Runtime Version | 1.1.0 |
 | Platform | Android |
 | Min SDK | 24 (Android 7.0+) |
 | Target SDK | 36 |
-| OTA Branch | production |
+| OTA Channel | production |
+| EAS Project ID | 4c142831-15b9-4f29-9182-e08f9d50231d |
 
 ---
 
