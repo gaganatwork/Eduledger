@@ -450,7 +450,7 @@ export default function SettingsScreen() {
             iconBg={C.infoLight}
             iconColor={C.info}
             label="App Version"
-            sublabel="EduLedger v1.1.0 — OTA enabled"
+            sublabel="EduLedger v1.1.0 — OTA ✓"
           />
           <SettingRow
             C={C}
